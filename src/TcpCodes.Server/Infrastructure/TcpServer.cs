@@ -14,24 +14,25 @@ public class TcpServer : IAsyncDisposable
 {
     private readonly TcpListener _tcpListener;
     private readonly CodeGenerator _generator;
-
+    private readonly TimeSpan _generationInterval;
     private readonly ConcurrentDictionary<Guid, Task> _clients = new();
 
-    public TcpServer(IPAddress ipAddress, int port, CodeGenerator generator)
+    public TcpServer(IPAddress ipAddress, int port, CodeGenerator generator, TimeSpan generationInterval)
     {
         _tcpListener = new TcpListener(ipAddress, port);
         _generator = generator;
+        _generationInterval = generationInterval;
     }
 
     public async Task RunAsync(CancellationToken ct)
     {
         _tcpListener.Start();
+        TcpClient client = new TcpClient();
 
         try
         {
             while (!ct.IsCancellationRequested)
             {
-                TcpClient client;
                 try 
                 { 
                     client = await _tcpListener.AcceptTcpClientAsync(ct); 
@@ -57,6 +58,8 @@ public class TcpServer : IAsyncDisposable
         finally
         {
             _tcpListener.Stop();
+            client.Dispose();
+
             try 
             {
                 await Task.WhenAll(_clients.Values).ConfigureAwait(false); 
@@ -96,20 +99,21 @@ public class TcpServer : IAsyncDisposable
 
             try
             {
-                using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+                using var timer = new PeriodicTimer(_generationInterval);
                 while (await timer.WaitForNextTickAsync(ct))
                 {
                     var code = _generator.Next();                 
-                    await ProtocolWriter.WriteMessageAsync(stream, code, ct); 
+                    await ProtocolWriter.WriteMessageAsync(stream, code, ct);
+                    Console.WriteLine($"Код отпрален: {code}");
                 }
             }
             catch (OperationCanceledException ex) 
             {
-
+                
             }
             catch (IOException ex)
             { 
-                Console.WriteLine($"Клиент {remote} отключен: {ex.Message}"); 
+                Console.WriteLine($"Клиент {remote} отключен: {ex.Message}");
             }
             catch (SocketException ex) 
             { 
@@ -125,9 +129,16 @@ public class TcpServer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _tcpListener.Stop();
+
         Task[] snapshot;
         lock (_clients) snapshot = _clients.Values.ToArray();
-        try { await Task.WhenAll(snapshot).ConfigureAwait(false); }
-        catch { }
+        try 
+        { 
+            await Task.WhenAll(snapshot).ConfigureAwait(false);
+        }
+        catch 
+        {
+            Console.WriteLine($"Ошибка при освобождении ресурсов TcpServer");
+        }
     }
 }

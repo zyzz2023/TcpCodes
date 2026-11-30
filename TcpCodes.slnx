@@ -1,5 +1,6 @@
 <Solution>
+  <Project Path="src/TcpCodes.Client/TcpCodes.Client.csproj" Id="09b9c8bb-ef50-4d96-8238-0a4c691c6bda" />
   <Project Path="src/TcpCodes.Protocol/TcpCodes.Protocol.csproj" />
   <Project Path="src/TcpCodes.Server/TcpCodes.Server.csproj" />
-  <Project Path="tests/TcpCodes.Server.Tests/TcpCodes.Server.Tests.csproj" />
+  <Project Path="test/TcpCodes.Server.Test/TcpCodes.Server.Test.csproj" />
 </Solution>
