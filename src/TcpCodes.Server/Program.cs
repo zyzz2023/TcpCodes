@@ -1,23 +1,32 @@
-﻿using System.Net;
+﻿using System.Text.Json;
 using TcpCodes.Server.Core;
 using TcpCodes.Server.Infrastructure;
 
 public class Program
 {
-    public async static Task Main(string[] args)
+    public static async Task Main(string[] args)
     {
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-        var generator = new CodeGenerator(10);
 
+        var settingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        var settingsJson = await File.ReadAllTextAsync(settingsPath).ConfigureAwait(false);
+        var settings = JsonSerializer.Deserialize<ServerSettings>(settingsJson) 
+            ?? throw new InvalidOperationException("Ошибка загрузки настроек");
+
+        var generator = new CodeGenerator(settings.SerialLength);
         try
         {
-            await using var server = new TcpServer(IPAddress.Loopback, 5000, generator);
+            await using var server = new TcpServer(
+                settings.GetListenAddress(),
+                settings.Port,
+                generator,
+                TimeSpan.FromMilliseconds(settings.GenerationIntervalMilliseconds));
+
             await server.RunAsync(cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            // штатное завершение 
             Console.WriteLine($"Сервер остановлен");
         }
         catch (Exception ex)
@@ -27,6 +36,6 @@ public class Program
         }
 
         cts.Cancel();
-        Console.WriteLine($"End");
+        Console.WriteLine($"Конец");
     }
 }
